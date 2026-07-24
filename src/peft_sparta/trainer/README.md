@@ -215,6 +215,14 @@ Except for Full Fine-Tuning (FFT), if you add new tokens, `peft_config` must als
 
 `SFT_Config` is a dict with SFT trainer defaults; you can override any key before constructing SFT.
 
+If large batch sizes or long input sequences run out of GPU memory, enable **gradient checkpointing**:
+
+```python
+sft_config['grad_ckpt'] = True
+```
+
+Gradient checkpointing saves memory by recomputing layer activations during the backward pass instead of storing them. It trades ~20–30% extra compute time for a large reduction in activation memory. This often allows you to fit bigger batch sizes and longer input sequences on a single GPU.
+
 
 ## Saving
 

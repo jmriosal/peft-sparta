@@ -28,6 +28,7 @@ class SFT_Config(dict):
         self['weight_decay']       = 0.0       # (decoupled) weight decay regularization for the AdamW optimizer
         self['max_grad_norm']      = None      # gradient clipping
         self['amp']                = True      # automatic mixed precision (bfloat16)
+        self['grad_ckpt']          = False     # gradient checkpointing: trades compute for activation memory
         self['logging_freq']       = 100       # how often to log training progress: printouts + val eval
         self['output_dir']         = None
         self['save_dir']           = None
@@ -141,7 +142,19 @@ class SFT:
             assert peft_config is None
 
         self.model = model # PT model
-        
+
+        if self.config['grad_ckpt']:
+            if hasattr(self.model, 'gradient_checkpointing_enable'):
+                hf_model = self.model  # full_sft | lora | head_only
+            elif hasattr(getattr(self.model, 'model', None), 'gradient_checkpointing_enable'):
+                hf_model = self.model.model  # sparse (SpaRTA)
+            else:
+                raise ValueError("Gradient checkpointing not supported for this model")
+            hf_model.gradient_checkpointing_enable(
+                gradient_checkpointing_kwargs={'use_reentrant': False})
+            if hasattr(hf_model, 'enable_input_require_grads'):
+                hf_model.enable_input_require_grads()
+
         # model placement decision
         if hasattr(self.model, 'hf_device_map'):
             # multi-gpu pipeline model already placed across devices
@@ -201,6 +214,9 @@ class SFT:
             print(f"Num trainable parameters: {self.model.num_parameters():,d}")
         else: # lora, sparse, head_only
             self.model.print_trainable_parameters()
+
+        if self.config['grad_ckpt']:
+            print(">> Gradient checkpointing: enabled (recomputes activations to save memory)")
 
         print('>> Created tokenized dataloaders from datasets')
         if self.config['train_input_maxlen']:
