@@ -176,9 +176,24 @@ sft_trainer.save_model(merged=True)
 
 ```
 
-Pick the pre-trained model to be compatible with your dataset format:
+Pick the pre-trained model to be compatible with your dataset format: for example,
 use an instruction-tuned model for the `messages` (chat) format;
-a base model is fine for datasets with `prompt+completion` or plain `text` formats.
+a base model is fine for datasets with `prompt` + `completion` or plain `text` formats.
+
+The chat template is not applied automatically for datasets with a `prompt` column. This allows the training of base models with customized templates using this dataset format. For conversational fine-tuned models, the `prompt` must already be formatted with its chat template, including the assistant turn header at the end so the model knows it is its turn to generate a response: use
+
+```python
+prompt = tokenizer.apply_chat_template(
+    messages,
+    tokenize=False,
+    add_generation_prompt=True
+)
+
+if tokenizer.bos_token and prompt.startswith(tokenizer.bos_token): 
+    prompt = prompt[len(tokenizer.bos_token):]
+```
+
+to build the `prompt` column. If the chat template starts with a BOS token, we strip it from the prompt string, since the tokenizer would also add one on its own during tokenization.
 
 
 ## Supported dataset formats
@@ -194,9 +209,13 @@ The trainer auto-detects the dataset format from the dataset's columns.
 
 - `messages` column. Example messages must be in chat format for instruction tuning, i.e., a list of {"role", "content"} dicts, ending with an assistant turn. Loss is computed on the assistant's final response only. Use only with instruction-tuned models. The chat template is automatically applied during tokenization. These are typically referred to as single-turn conversational (chat) prompt-completion datasets.
 
-- `prompt` + `completion` columns. Loss computed on the completion only. No chat template used.
+- `prompt` + `completion` columns. Loss is computed on the completion only (an EOS token is appended to the completion so the model learns to stop). No chat template used. Prompt and completion are tokenized separately.
 
-- `text` column. Plain language modeling; loss computed on all tokens.
+- `prompt` + `completion_prefix` columns. Loss is computed on the completion prefix only (no EOS token is appended, so the model is not taught to stop at the end of the prefix). No chat template used. Prompt and completion prefix are tokenized separately. Use, e.g., for teaching only how an assistant *starts* an answer, where the completion prefix represents the assistant's partial reply, with no end-of-turn or EOS token.
+
+- `prompt` + `continuation` columns. Plain text continuation learning: the prompt is the context and the continuation is the text that follows it. Loss is computed on the continuation only (no EOS token appended). Prompt and continuation are tokenized jointly, so tokens may merge across the boundary, and the loss mask can shift by a token there.
+
+- `text` column. Plain language modeling; loss is computed on all tokens.
 
 
 ## PEFT methods
