@@ -81,41 +81,33 @@ class DataProcessor:
 
         elif ('prompt' in dataset.column_names and sum([
                 'completion' in dataset.column_names,
-                'completion_prefix' in dataset.column_names,
                 'continuation' in dataset.column_names]) == 1):
 
-            # prompt-completion (no chat)
+            # prompt-completion (no chat template applied; no termination token appended)
             if 'completion' in dataset.column_names:
-                # full model completion (eg assistant answer) with EOS appended, so model learns to stop at the end of the completion
                 completion_colname = 'completion'
-                eos_id = [self.tokenizer.eos_token_id]
-            elif 'completion_prefix' in dataset.column_names:
-                # unfinished/truncated completion (first part only) without EOS, so model is not taught to stop at the truncation point
-                completion_colname = 'completion_prefix'
-                eos_id = []
             else:
-                # text-continuation given prompt (including any assistant prefix) as context
                 completion_colname = 'continuation'
-                eos_id = []
             def tokenize_prompt_completion(example):
                 prompt = example['prompt']
                 completion = example[completion_colname]
                 assert len(prompt) > 0, "prompt is empty"
                 assert len(completion) > 0, "completion is empty"
                 prompt_ids = self.tokenizer.encode(prompt)
-                assert prompt_ids[-1] != self.tokenizer.eos_token_id, "tokenizer appends EOS to prompt"
-                if completion_colname == 'continuation':
-                    # joint tokenization for text-continuation (boundary tokens may merge, misaligning labels)
-                    input_ids = self.tokenizer.encode(prompt + completion) + eos_id
+                assert prompt_ids[-1] != self.tokenizer.eos_token_id, \
+                    "Detected an EOS token at the end of the prompt (added by the tokenizer or already present)"
+                if completion_colname == 'completion':
+                    # separate tokenization (matches inference in user's prompt / assistant's completion data)
+                    completion_ids = self.tokenizer.encode(completion, add_special_tokens=False)
+                    input_ids = prompt_ids + completion_ids
+                    # loss to be computed only on completion tokens
+                    labels = [-100] * len(prompt_ids) + completion_ids
+                else: # completion_colname == 'continuation'
+                    # joint tokenization (boundary tokens may merge, misaligning labels)
+                    input_ids = self.tokenizer.encode(prompt + completion)
                     # loss to be computed only on completion tokens
                     labels = [-100] * len(prompt_ids) + list(input_ids[len(prompt_ids):])
                     # assert input_ids[:len(prompt_ids)] == prompt_ids, "prompt tokens changed when tokenized jointly"
-                else:
-                    # separate tokenization (matches inference in user-prompt/assistant-answer data)
-                    completion_ids = self.tokenizer.encode(completion, add_special_tokens=False)
-                    input_ids = prompt_ids + completion_ids + eos_id
-                    # loss to be computed only on completion tokens
-                    labels = [-100] * len(prompt_ids) + completion_ids + eos_id
                 assert len(prompt_ids) < len(input_ids), "no completion tokens to supervise"
                 return {"input_ids": input_ids, "labels": labels}
             
@@ -138,7 +130,6 @@ class DataProcessor:
                 "CAUSAL_LM dataset must have:\n "
                 "- a 'messages' column, or\n "
                 "- 'prompt' + 'completion' columns, or\n "
-                "- 'prompt' + 'completion_prefix' columns, or\n "
                 "- 'prompt' + 'continuation' columns, or\n "
                 "- a 'text' column,\n"
                 "representing any of our supported CAUSAL_LM data formats")

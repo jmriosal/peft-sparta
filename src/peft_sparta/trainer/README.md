@@ -95,7 +95,6 @@ sft_trainer.save_model()   # saves adapter to save_dir
 
 ```
 
-
 #### SEQ_CLS head initialization
 
 For `SEQ_CLS` tasks, `model_config` controls how the classification head of the model is initialized via `head_init`.
@@ -118,9 +117,7 @@ model_config = {
 ```
 
 
-
 ### CAUSAL_LM (generation) task
-
 
 ```python
 
@@ -195,6 +192,8 @@ if tokenizer.bos_token and prompt.startswith(tokenizer.bos_token):
 
 to build the `prompt` column. If the chat template starts with a BOS token, we strip it from the prompt string, since the tokenizer would also add one on its own during tokenization.
 
+A `completion` can be e.g., the assistant's answer with a termination token appended, so the model learns to stop at the end of the completion; or a partial answer (first part only) without termination token so the model learns only how an assistant starts a reply.
+
 
 ## Supported dataset formats
 
@@ -209,13 +208,13 @@ The trainer auto-detects the dataset format from the dataset's columns.
 
 - `messages` column. Example messages must be in chat format for instruction tuning, i.e., a list of {"role", "content"} dicts, ending with an assistant turn. Loss is computed on the assistant's final response only. Use only with instruction-tuned models. The chat template is automatically applied during tokenization. These are typically referred to as single-turn conversational (chat) prompt-completion datasets.
 
-- `prompt` + `completion` columns. Loss is computed on the completion only (an EOS token is appended to the completion so the model learns to stop). No chat template used. Prompt and completion are tokenized separately.
+- `prompt` + `completion` columns. Loss is computed on the completion only. No chat template is applied to the prompt and no termination (EOS or end-of-turn) token is appended to the completion automatically. To teach the model to stop at the end of the completion, a termination token must be already appended at the end of it. Prompt and completion are tokenized separately.
 
-- `prompt` + `completion_prefix` columns. Loss is computed on the completion prefix only (no EOS token is appended, so the model is not taught to stop at the end of the prefix). No chat template used. Prompt and completion prefix are tokenized separately. Use, e.g., for teaching only how an assistant *starts* an answer, where the completion prefix represents the assistant's partial reply, with no end-of-turn or EOS token.
-
-- `prompt` + `continuation` columns. Plain text continuation learning: the prompt is the context and the continuation is the text that follows it. Loss is computed on the continuation only (no EOS token appended). Prompt and continuation are tokenized jointly, so tokens may merge across the boundary, and the loss mask can shift by a token there.
+- `prompt` + `continuation` columns. Plain text continuation learning: the prompt is the context and the continuation is the text that follows it. Loss is computed on the continuation only (no termination token appended automatically). Prompt and continuation are tokenized jointly, so tokens may merge across the boundary, and the loss mask can shift by a token there.
 
 - `text` column. Plain language modeling; loss is computed on all tokens.
+
+In prompt-completion, it is assumed the model must learn how to respond to a user-provided prompt. In this case, the start of the completion corresponds with the first token the model must generate after the prompt. Thus, the tokenization of the completion should be independent of the prompt. For prompt-continuation, the prompt represents the given context (e.g., including any assistant prefix) the model must learn to continue. In this case, the tokenization of the prompt and the continuation is done jointly over prompt + continuation to reproduce the natural tokenization of the text.
 
 
 ## PEFT methods
