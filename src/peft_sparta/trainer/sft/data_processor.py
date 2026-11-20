@@ -84,10 +84,7 @@ class DataProcessor:
                 'continuation' in dataset.column_names]) == 1):
 
             # prompt-completion (no chat template applied; no termination token appended)
-            if 'completion' in dataset.column_names:
-                completion_colname = 'completion'
-            else:
-                completion_colname = 'continuation'
+            completion_colname = 'completion' if 'completion' in dataset.column_names else 'continuation'
             def tokenize_prompt_completion(example):
                 prompt = example['prompt']
                 completion = example[completion_colname]
