@@ -31,7 +31,7 @@ class SFT_Config(dict):
         self['grad_ckpt']          = False     # gradient checkpointing: trades compute for activation memory
         self['logging_freq']       = 100       # how often to log training progress: printouts + val eval
         self['output_dir']         = None
-        self['save_dir']           = None
+        self['save_dir']           = None      # if given: the model is saved (after training or during early-stopping) 
 
     def update_from_yaml(self, fpath):
         with open(fpath, 'r') as f:
@@ -51,11 +51,11 @@ class SFT:
         assert config['lr'] > 0, "lr must be positive"
         assert config['lr_min'] > 0 and config['lr_min'] <= config['lr'], "lr_min must be in (0, lr]"
         assert config['lr_scheduler_type'] in ('linear', 'cosine'), "lr_scheduler_type must be 'linear' or 'cosine'"
+        assert not config['early_stopping'] or val_dataset is not None, "Early stopping requires a val dataset"
         assert config['es_patience'] >= 1, "Early stopping es_patience must be >= 1"
         assert config['es_min_delta'] >= 0.0, "Early stopping es_min_delta must be non-negative"
         assert config['logging_freq'] >= 1, "logging_freq must be >= 1"
         assert config['output_dir'], "Specify an output directory"
-        assert config['save_dir'], "Specify a directory to save the model"
 
         peft_method = 'full_sft' if peft_method is None else peft_method.lower()
         if peft_method not in PEFT_METHODS:
@@ -270,6 +270,16 @@ class SFT:
                 continue
             break
 
+        if self.config['save_dir']: # save model (only adapter for LoRA and SpaRTA)
+            if not self.config['early_stopping']:
+                self.save_model(merged=False)
+            elif self.stats['val_loss'][-1] < self.best_saved:
+                self.save_model(merged=False, overwrite=True)
+            else: 
+                # early-stopping saved best model (no tokenizer, no sft_info)
+                self.tokenizer.save_pretrained(self.config['save_dir'])
+                self.save_sft_info(self.config['save_dir'])
+
 
     def training_progress(self, epoch=None, i=None, num_epochs=None, *, setup=False):
 
@@ -318,7 +328,8 @@ class SFT:
                 if n > 2 and epoch > 0:
                     new = self.stats['val_loss'][-1]
                     if new < self.best_saved - self.config['es_min_delta']: # improvement
-                        self.save_model(merged=False, save_tokenizer=False, sft_info=False, overwrite=True)
+                        if self.config['save_dir']:
+                            self.save_model(merged=False, save_tokenizer=False, sft_info=False, overwrite=True)
                         self.best_saved = new
                     else:
                         best = min(self.stats['val_loss'])
@@ -380,6 +391,8 @@ class SFT:
 
     def save_model(self, merged=False, save_tokenizer=True, sft_info=True, overwrite=False):
 
+        assert self.config['save_dir'], "Specify a directory to save the model"
+
         save_dir = self.config['save_dir']
         os.makedirs(save_dir, exist_ok=overwrite)
 
@@ -414,12 +427,8 @@ class SFT:
             self.tokenizer.save_pretrained(save_dir)      
         
         if sft_info:
-            with open(os.path.join(save_dir, 'sft_info.txt'), 'w') as f: 
-                f.write('config:\n')
-                for k, v in self.config.items():
-                    f.write(' %s: %s\n' % (k, v))
-                #f.write('train_loss: '+ str(self.stats['train_loss'][-1]) +'\n')  
-            
+            self.save_sft_info(save_dir)
+
         print(f"\nModel saved in: {save_dir}")
 
 
@@ -430,9 +439,18 @@ class SFT:
         logdir = os.path.join(self.config['output_dir'], subdir)
 
         with SummaryWriter(logdir) as writer:
+            if self.stats['val_loss']:
+                layout = {'Loss Comparison': {'train vs val': ['Multiline', ['train_loss', 'val_loss']]}}
+                writer.add_custom_scalars(layout)
             for tag, ts in self.stats.items():
-                for i, v in enumerate(ts):
-                    writer.add_scalar(tag, v, i)
+                if tag == 'val_step':
+                    continue
+                if tag.startswith('val_'):
+                    steps = self.stats['val_step'] # recorded at evaluations
+                else: 
+                    steps = range(1, len(ts) + 1)  # recorded every training step, 1-based
+                for step, v in zip(steps, ts):
+                    writer.add_scalar(tag, v, step)    
 
         print("\n>> To visualize 'stats' use:\n\n\t",
               f"tensorboard --logdir {logdir} --bind_all --port 60000\n")
@@ -453,3 +471,10 @@ class SFT:
             fname_prefix=fname_prefix
         )
 
+
+    def save_sft_info(self, save_dir):
+        with open(os.path.join(save_dir, 'sft_info.txt'), 'w') as f: 
+            f.write('config:\n')
+            for k, v in self.config.items():
+                f.write(' %s: %s\n' % (k, v))
+            #f.write('train_loss: '+ str(self.stats['train_loss'][-1]) +'\n')

@@ -17,7 +17,7 @@ def plot_stats(stats, config, loss_baseline, fname_prefix=''):
              title = 'Loss',
              save_file = fpath_prefix + 'loss.pdf')
         if stats.get('val_acc'):
-            plot(stats['val_acc'], x_start = 0, # w = 1,
+            plot(stats['val_acc'], x = stats['val_step'], # w = None
                  baseline = 1.0,
                  title = 'Validation Accuracy',
                  save_file = fpath_prefix + 'val_acc.pdf')
@@ -40,10 +40,13 @@ def plot_stats(stats, config, loss_baseline, fname_prefix=''):
 
 
 
-def plot(ts, x_start=1, w=None, baseline=None, title=None, save_file=None,
+def plot(ts, x=None, x_start=1, w=None, baseline=None, title=None, save_file=None,
          ts2=None, ts_name=None, ts2_name=None, anchor=None):
     fig, ax = plt.subplots(figsize=(8,5))
-    if w: # rolling avg window
+    if x is not None:
+        assert isinstance(x, list) and w is None # explicit x-values (e.g. val_step)
+        y = ts
+    elif w: # rolling avg window
         y = [sum(ts[i:i+w])/w for i in range(len(ts) - w + 1)]
         x = list(range(x_start + w - 1, x_start + len(ts))) # last batch-step of each window
     else:
@@ -60,6 +63,7 @@ def plot(ts, x_start=1, w=None, baseline=None, title=None, save_file=None,
         ax.legend();
     ax.set_ylim(bottom=0);
     ax.set_title(title);
+    ax.set_xlabel('step');
     if save_file:
         plt.savefig(save_file, bbox_inches='tight')
         plt.close()

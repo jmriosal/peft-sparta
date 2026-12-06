@@ -63,7 +63,7 @@ def build_lr_scheduler(optimizer, config, steps_per_epoch):
         """lr decay with warmup"""
         if lr_max == lr_min:
             return 1.
-        elif i <= warmup_steps:
+        elif warmup_steps > 0 and i <= warmup_steps:
             x = i / warmup_steps # 0 -> 1
             return (lr_min + (lr_max - lr_min) * x) / lr_max
         elif i <= warmup_steps + decay_steps:
