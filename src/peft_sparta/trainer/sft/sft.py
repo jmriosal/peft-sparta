@@ -121,7 +121,7 @@ class SFT:
 
         if self.config['peft_method'] == 'sparse':
             print('>> Creating SpaRTA adapter')
-            from ...sparta import SpaRTA # sparsify
+            from ...sparta import SpaRTA
             peft_config['dropout'] = self.config['adapter_dropout'] # sparta_dropout
             model = SpaRTA(model, **peft_config)
             
@@ -398,7 +398,7 @@ class SFT:
 
         peft_method = self.config['peft_method']
         if peft_method == 'sparse':
-            assert isinstance(self.model, SpaRTA)
+            assert type(self.model).__name__ == 'SpaRTA' # isinstance(self.model, SpaRTA)
             self.model.save(save_dir, merged)
             if not merged:
                 if self.task == 'SEQ_CLS':
