@@ -275,6 +275,7 @@ class SFT:
                 self.save_model(merged=False)
             elif self.stats['val_loss'][-1] < self.best_saved:
                 self.save_model(merged=False, overwrite=True)
+                self.best_saved = self.stats['val_loss'][-1]
             else: 
                 # early-stopping saved best model (no tokenizer, no sft_info)
                 self.tokenizer.save_pretrained(self.config['save_dir'])
@@ -301,8 +302,9 @@ class SFT:
                 return False
             line = f"{'-':^5}  {'-':^{2*width+1}}  {'-':>10}"
             if self.config['early_stopping']:
-                self.best_saved = math.inf  # track best saved val loss
+                self.es_best = math.inf     # track best val_loss seen
                 self.es_wait = 0            # evaluations without improvement
+                self.best_saved = math.inf  # val_loss of last checkpoint saved (inf = none saved)
 
         elif (epoch * num_batches + i + 1) % freq and not is_last: # skip (no printouts/eval/logging)
             return False
@@ -327,10 +329,11 @@ class SFT:
             es_active = len(self.stats['val_loss']) > 2 # and epoch > 0
             if self.config['early_stopping'] and es_active:
                 new = self.stats['val_loss'][-1]
-                if new < self.best_saved - self.config['es_min_delta']: # improvement
+                if new < self.es_best - self.config['es_min_delta']: # improvement
+                    self.es_best = new
                     if self.config['save_dir']:
                         self.save_model(merged=False, save_tokenizer=False, sft_info=False, overwrite=True)
-                    self.best_saved = new
+                        self.best_saved = self.es_best
                     self.es_wait = 0
                 else:
                     self.es_wait += 1

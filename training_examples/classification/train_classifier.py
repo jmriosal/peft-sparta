@@ -102,9 +102,9 @@ def train_classifier(dataset_name, model_name, peft_method, sparsity=None, sft_c
         print('>> Evaluate fine-tuned model')
         sft.evaluate(test_dataloader, verbose=True)
     else:
-        print(f">> Test evaluation of fine-tuned model skipped: the model saved by early stopping " 
-              f"(best saved val loss {sft.best_saved:.3f}) is not the final in-memory model. "
-              f"Load it from '{sft.config['save_dir']}' to evaluate it.")
+        print(f">> Test evaluation of fine-tuned model skipped: the model saved by early stopping "
+              f"(best saved val loss {sft.best_saved:.3f}) is not the final in-memory model (val loss "
+              f"{sft.stats['val_loss'][-1]:.3f}). Load it from '{sft.config['save_dir']}' to evaluate it.")
 
     if sft.val_dataloader:
         # best validation result over training
@@ -112,11 +112,12 @@ def train_classifier(dataset_name, model_name, peft_method, sparsity=None, sft_c
         print(f">> Best validation (training step {sft.stats['val_step'][i]}) loss: "
               f"{sft.stats['val_loss'][i]:.3f}; accuracy: {sft.stats['val_acc'][i]*100:.1f}%")
 
-        # validation loss of the model actually saved
-        saved_val_loss = sft.stats['val_loss'][-1]               # final model
-        if sft.config['early_stopping']:
-            saved_val_loss = min(saved_val_loss, sft.best_saved) # earlier checkpoint if better
-        print(f">> Saved model val loss: {saved_val_loss:.3f}")
+        if sft.config['save_dir']:
+            # validation loss of the model actually saved
+            saved_val_loss = sft.stats['val_loss'][-1]               # final model
+            if sft.config['early_stopping']:
+                saved_val_loss = min(saved_val_loss, sft.best_saved) # earlier checkpoint if better
+            print(f">> Saved model val loss: {saved_val_loss:.3f}")
 
     sft.plot_stats()
     sft.save_stats('tensorboard_logs')
