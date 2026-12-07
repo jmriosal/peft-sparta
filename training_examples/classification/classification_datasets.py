@@ -163,7 +163,7 @@ def get_data(name, add_instruction=False, instruct_model=None):
         del ds['unsupervised']
         ds, new_tokens = prepare_inputs(ds, DATASET_INSTRUCTION[name], add_instruction, instruct_model)
         ds_train = ds['train']
-        ds_val, ds_test = ds['test'].train_test_split(train_size=5000, shuffle = True).values()
+        ds_val, ds_test = ds['test'].train_test_split(train_size=5000, shuffle=True, seed=42).values()
     
     elif name == 'yelp_review_full': # YelpReviewFull (Yelp-5)
         ds, new_tokens = prepare_inputs(ds, DATASET_INSTRUCTION[name], add_instruction, instruct_model)
@@ -175,13 +175,13 @@ def get_data(name, add_instruction=False, instruct_model=None):
         del ds['test']
         ds = ds.map(make_bad_spaces_repairer(['sentence']))
         ds, new_tokens = prepare_inputs(ds, DATASET_INSTRUCTION[name], add_instruction, instruct_model)
-        ds_train, ds_val = ds['train'].train_test_split(test_size=1000, shuffle = False).values()
+        ds_train, ds_val = ds['train'].train_test_split(test_size=1000, shuffle=False).values()
         ds_test = ds['validation']
 
     elif name == 'cola': # Corpus of Linguistic Acceptability 
         del ds['test']
         ds, new_tokens = prepare_inputs(ds, DATASET_INSTRUCTION[name], add_instruction, instruct_model)
-        ds_train, ds_val = ds['train'].train_test_split(test_size=1000, shuffle = False).values()
+        ds_train, ds_val = ds['train'].train_test_split(test_size=1000, shuffle=False).values()
         ds_test = ds['validation']
        
     elif name == 'mrpc': # Microsoft Research Paraphrase Corpus
@@ -194,14 +194,14 @@ def get_data(name, add_instruction=False, instruct_model=None):
     elif name == 'qqp': # Quora Question Pairs
         del ds['test']
         ds, new_tokens = prepare_inputs(ds, DATASET_INSTRUCTION[name], add_instruction, instruct_model)
-        ds_train, ds_val = ds['train'].train_test_split(test_size=5000, shuffle = False).values()
+        ds_train, ds_val = ds['train'].train_test_split(test_size=5000, shuffle=False).values()
         ds_test = ds['validation']
 
     elif name == 'mnli': # Multi-Genre Natural Language Inference Corpus
         del ds['test_matched'], ds['test_mismatched'], ds['validation_mismatched']
         ds['validation'] = ds.pop('validation_matched')
         ds, new_tokens = prepare_inputs(ds, DATASET_INSTRUCTION[name], add_instruction, instruct_model)
-        ds_train, ds_val = ds['train'].train_test_split(test_size=10000, shuffle = False).values()
+        ds_train, ds_val = ds['train'].train_test_split(test_size=10000, shuffle=False).values()
         ds_test = ds['validation']
 
     elif name == 'qnli': # Stanford Question-Answering Dataset
@@ -211,7 +211,7 @@ def get_data(name, add_instruction=False, instruct_model=None):
         #         1 (not_entailement) -> 0 (no_entailement)
         ds = ds.cast_column('label', ClassLabel(names=['no_entailement', 'yes_entailment']))
         ds, new_tokens = prepare_inputs(ds, DATASET_INSTRUCTION[name], add_instruction, instruct_model)
-        ds_train, ds_val = ds['train'].train_test_split(test_size=5000, shuffle = False).values()
+        ds_train, ds_val = ds['train'].train_test_split(test_size=5000, shuffle=False).values()
         ds_test = ds['validation']
 
     elif name == 'rte': # Recognizing Textual Entailment datasets
@@ -221,7 +221,7 @@ def get_data(name, add_instruction=False, instruct_model=None):
         #         1 (not_entailement) -> 0 (no_entailement)
         ds = ds.cast_column('label', ClassLabel(names=['no_entailement', 'yes_entailment']))
         ds, new_tokens = prepare_inputs(ds, DATASET_INSTRUCTION[name], add_instruction, instruct_model)
-        ds_train, ds_val = ds['train'].train_test_split(test_size=300, shuffle = False).values()
+        ds_train, ds_val = ds['train'].train_test_split(test_size=300, shuffle=False).values()
         ds_test = ds['validation']
 
     elif name == 'boolq': # BoolQ: google/boolq
@@ -231,7 +231,7 @@ def get_data(name, add_instruction=False, instruct_model=None):
         ds = ds.class_encode_column('label') # 0: False; 1: True
         ds, new_tokens = prepare_inputs(ds, DATASET_INSTRUCTION[name], add_instruction, instruct_model)
         ds_train = ds['train']
-        ds_val, ds_test = ds['validation'].train_test_split(test_size=2000, shuffle = False).values()
+        ds_val, ds_test = ds['validation'].train_test_split(test_size=2000, shuffle=False).values()
 
     elif name == 'mmlu': # MMLU: cais/mmlu
         ds = ds.rename_column('answer', 'label')
