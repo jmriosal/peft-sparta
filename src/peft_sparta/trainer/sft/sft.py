@@ -22,7 +22,7 @@ class SFT_Config(dict):
         self['warmup_steps']       = 100       #               after warmup
         self['early_stopping']     = False     # early stopping (ES)
         self['es_patience']        = 1         # ES: evaluations without improvement before stopping
-        self['es_min_delta']       = math.inf  # ES: save model if improvement > es_min_delta (inf = never, 0 = any)
+        self['es_min_delta']       = 0.0       # ES: if val_loss decrease > es_min_delta: improvement (save model, reset patience)
         self['attention_dropout']  = 0.0       # dropout rate for attention scores of transformer model
         self['adapter_dropout']    = 0.0       # dropout rate for adapter (SpaRTA, LoRA), if adapter is used
         self['weight_decay']       = 0.0       # (decoupled) weight decay regularization for the AdamW optimizer
@@ -302,6 +302,7 @@ class SFT:
             line = f"{'-':^5}  {'-':^{2*width+1}}  {'-':>10}"
             if self.config['early_stopping']:
                 self.best_saved = math.inf  # track best saved val loss
+                self.es_wait = 0            # evaluations without improvement
 
         elif (epoch * num_batches + i + 1) % freq and not is_last: # skip (no printouts/eval/logging)
             return False
@@ -323,20 +324,19 @@ class SFT:
                 self.stats['val_acc'].append(results['accuracy'])
                 line += f"  {results['accuracy']*100:7.1f}%"
 
-            if self.config['early_stopping']:
-                n = len(self.stats['val_loss'])
-                if n > 2 and epoch > 0:
-                    new = self.stats['val_loss'][-1]
-                    if new < self.best_saved - self.config['es_min_delta']: # improvement
-                        if self.config['save_dir']:
-                            self.save_model(merged=False, save_tokenizer=False, sft_info=False, overwrite=True)
-                        self.best_saved = new
-                    else:
-                        best = min(self.stats['val_loss'])
-                        patience = n - 1 - self.stats['val_loss'].index(best)
-                        if patience >= self.config['es_patience']:
-                            print(line)
-                            return True # stop training
+            es_active = len(self.stats['val_loss']) > 2 # and epoch > 0
+            if self.config['early_stopping'] and es_active:
+                new = self.stats['val_loss'][-1]
+                if new < self.best_saved - self.config['es_min_delta']: # improvement
+                    if self.config['save_dir']:
+                        self.save_model(merged=False, save_tokenizer=False, sft_info=False, overwrite=True)
+                    self.best_saved = new
+                    self.es_wait = 0
+                else:
+                    self.es_wait += 1
+                    if self.es_wait >= self.config['es_patience']:
+                        print(line)
+                        return True # stop training
 
             self.model.train()
 
