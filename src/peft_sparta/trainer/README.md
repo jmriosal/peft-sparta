@@ -56,9 +56,9 @@ model_config = {
 peft_method = 'lora'
 
 peft_config = {
-    'task_type': 'SEQ_CLS', 
-    'inference_mode': False, 
-    'r': 16, 
+    'task_type': 'SEQ_CLS',
+    'inference_mode': False,
+    'r': 16,
     'lora_alpha': 16
     }
 
@@ -69,10 +69,9 @@ sft_config = SFT_Config()
 sft_config['num_epochs']  = 1
 sft_config['lr']          = 1e-4
 sft_config['bs_train']    = 24
-sft_config['output_dir']  = 'runs/exp1'        # logs / plots (required)
-sft_config['save_dir']    = 'runs/exp1/model'  # saved model  (required)
+sft_config['output_dir']  = 'runs/exp1'  # logs / plots (required)
 
-# optionally: config.update_from_yaml('my_config.yaml')
+# optionally: sft_config.update_from_yaml('my_config.yaml')
 
 sft_trainer = SFT(
     sft_config,
@@ -91,7 +90,9 @@ sft_trainer.train()
 
 sft_trainer.plot_stats()   # saves plots into PDFs to output_dir
 sft_trainer.save_stats()   # saves TensorBoard logs in output_dir
-sft_trainer.save_model()   # saves adapter to save_dir
+
+sft_trainer.config['save_dir'] = 'runs/exp1/model'
+sft_trainer.save_model()   # saves adapter/model to save_dir
 
 ```
 
@@ -152,7 +153,6 @@ peft_config = {
 
 sft_config = SFT_Config()
 sft_config['output_dir'] = 'runs/exp1'
-sft_config['save_dir']   = 'runs/exp1/model'
 
 sft_trainer = SFT(
     sft_config,
@@ -169,6 +169,7 @@ sft_trainer.train()
 
 # 6. Save
 
+sft_trainer.config['save_dir'] = 'runs/exp1/model'
 sft_trainer.save_model(merged=True)
 
 ```
@@ -186,7 +187,7 @@ prompt = tokenizer.apply_chat_template(
     add_generation_prompt=True
 )
 
-if tokenizer.bos_token and prompt.startswith(tokenizer.bos_token): 
+if tokenizer.bos_token and prompt.startswith(tokenizer.bos_token):
     prompt = prompt[len(tokenizer.bos_token):]
 ```
 
@@ -199,7 +200,7 @@ A `completion` can be e.g., the assistant's answer with a termination token appe
 
 The trainer auto-detects the dataset format from the dataset's columns.
 
-### SEQ_CLS 
+### SEQ_CLS
 
 - `text` + `label` columns.
 
@@ -245,11 +246,14 @@ Gradient checkpointing saves memory by recomputing layer activations during the 
 ## Saving
 
 ```python
-trainer.save_model(merged=False, save_tokenizer=True, sft_info=True, overwrite=False)
+sft_trainer.save_model(merged=False, save_tokenizer=True, sft_info=True, overwrite=False)
 ```
 - `merged=True`: saves a standalone model with the adapter merged into the model (loads as a plain model, best for single-model serving and generation). For LoRA, this is an in-place merge that destroys the adapter: do not continue training after a merged save. For SpaRTA, the merge is non-destructive; you can keep training.
 
 - `merged=False` (default): saves only the adapter. Best for merging adapters after training them, or saving disk space.
 
-- `overwrite=False`: raises if `save_dir` already exists.
+- `overwrite=False`: raises if `save_dir` already exists. If `overwrite=True`, it writes into the existing directory (files in it with the same name are replaced).
 
+`save_dir` is an optional configuration parameter of the SFT trainer. If set before `train()`, the model is saved *automatically* at the end of training (and, with early stopping, the best checkpoint is saved during training). If not set, you can set it later and call `save_model()` yourself.
+
+With `early_stopping: True` (requires a validation dataset), training *stops* after `es_patience` evaluations without a *validation loss* improvement (i.e., a decrease in the val loss greater than `es_min_delta`). If `save_dir` is set, the best model is saved as a checkpoint during training; otherwise training just stops and keeps the last model.
