@@ -14,19 +14,19 @@ or, from the root of a clone of this repo: `pip install -e ".[trainer]"`
 ## Usage
 
 ```bash
-python train_classifier.py <dataset> <model> <peft-method> [sparsity] [path/to/sft_config.yaml]
+python train_classifier.py <dataset-name> <model-name> <peft-method> [sparsity (only sparse)] [path/to/sft_config.yaml]
 ```
 
-- `<dataset>`: one of `imdb`, `yelp_review_full`, `sst2`, `cola`, `mrpc`,
+- `<dataset-name>`: one of `imdb`, `yelp_review_full`, `sst2`, `cola`, `mrpc`,
   `qqp`, `mnli`, `qnli`, `rte`, `boolq`, `mmlu` from the Hugging Face Hub.
 
-- `<model>`: a Hugging Face model name or local path
+- `<model-name>`: a Hugging Face model name or local path
 
 - `<peft-method>`: `sparse` (SpaRTA), `lora` (LoRA), `head_only` or `full_sft`
 
 - `[sparsity]`: required for `sparse` only. It's the fraction of parameters kept frozen, e.g. `0.995` trains 0.5% of the model parameters
 
-- `[path/to/sft_config.yaml]`: optional training settings that override the `SFT_Config` defaults. If omitted, the script uses `sft_config.yaml` in this directory.
+- `[path/to/sft_config.yaml]`: optional training settings that override the `SFT_Config` defaults. If omitted, the script uses `sft_config.yaml` in this directory if it exists, otherwise the `SFT_Config` defaults.
 
 Examples:
 

@@ -8,6 +8,15 @@ GLUE_DATASETS = ['sst2', 'cola', 'mrpc', 'qqp', 'mnli', 'qnli', 'rte']
 
 DATASETS = ['imdb', 'yelp_review_full'] + GLUE_DATASETS + ['boolq', 'mmlu']
 
+HF_ID = {}
+for name in DATASETS:
+    if name in GLUE_DATASETS:
+        HF_ID[name] = ('glue', name)
+    elif name == 'mmlu':
+        HF_ID[name] = ('cais/mmlu', 'all')
+    else:
+        HF_ID[name] = (name,)
+
 DATASET_INSTRUCTION = {
     
     'imdb': {
@@ -146,17 +155,12 @@ def get_data(name, add_instruction=False, instruct_model=None):
         
     if name not in DATASET_INSTRUCTION:
         raise ValueError(f"Instruction information for dataset '{name}' not found.")
-    
-    if name in GLUE_DATASETS:
-        dsname = ['glue', name]
-    elif name == 'mmlu':
-        dsname = ['cais/mmlu', 'all']
-    else:
-        dsname = [name]
 
-    ds = load_dataset(*dsname)
+    hf_id = HF_ID[name]
+
+    ds = load_dataset(*hf_id)
     
-    if dsname[0] == 'glue':
+    if hf_id[0] == 'glue':
         ds = ds.remove_columns('idx')    
     
     if name == 'imdb': # Internet Movie DataBase
@@ -268,7 +272,7 @@ def prepare_inputs(ds, ds_info, add_instruction, instruct_model):
                 s2 = example[data_fields[1]].strip()
                 example['text'] = f"{s1}{SEP_TOKEN}{s2}{CLS_TOKEN}" # SEP_TOKEN.join([s1, s2]) + CLS_TOKEN
                 return example
-            ds = ds.map(concat2, load_from_cache_file=False)
+            ds = ds.map(concat2)
             new_tokens = [SEP_TOKEN, CLS_TOKEN]
         else:
             raise ValueError("unsupported input transformation")
@@ -349,12 +353,14 @@ def prepare_mmlu_inputs(ds, add_instruction, instruct_model):
             subject = example['subject']
             if subject:
                 subject = f" about {subject.replace('_',' ')}" # ""
-            task = f"Answer the following multiple choice question{subject}.\n"
-            data = f"\nQuestion: {example['question']}\n\nAnswer Options:"
-            for choice, ans in zip(choices, example['choices']):
-                data += f"\n {choice}) {ans}"
-            instruction = task + data + '\n'
-            instruction += f"\nChoose the correct answer between the {', '.join(choices)} options."
+            mc = "".join(
+                f"\n {choice}) {ans}" for choice, ans in zip(choices, example['choices'])
+            )
+            instruction = (
+                f"Answer the following multiple choice question{subject}.\n\n" # task
+                f"Question: {example['question']}\n\nAnswer Options:{mc}\n\n"  # data
+                f"Choose the correct answer between the {', '.join(choices)} options."
+            )
             example['text'] = wrapper.format(INST=instruction) + prompt
             return example
         ds = ds.map(mmlu_instruction)
@@ -362,12 +368,12 @@ def prepare_mmlu_inputs(ds, add_instruction, instruct_model):
     else:
         choice_tokens = ['<C0>', '<C1>', '<C2>', '<C3>']
         def multiple_choice(example):
-            example['text'] = f"{example['question']}"
-            for choice, ans in zip(choice_tokens, example['choices']):
-                example['text'] += f"{choice}{ans}"
-            example['text'] += f"{CLS_TOKEN}"
+            choices = "".join(
+                f"{choice}{ans}" for choice, ans in zip(choice_tokens, example['choices'])
+            )
+            example['text'] = f"{example['question']}{choices}{CLS_TOKEN}"
             return example
-        ds = ds.map(multiple_choice, load_from_cache_file=False)
+        ds = ds.map(multiple_choice)
         new_tokens = choice_tokens + [CLS_TOKEN]
     ds = ds.remove_columns(['question', 'subject', 'choices'])
     return ds, new_tokens

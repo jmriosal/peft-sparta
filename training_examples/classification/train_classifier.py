@@ -6,7 +6,7 @@ from peft_sparta.trainer.sft import SFT_Config, SFT
 from transformers import AutoTokenizer
 def has_chat_template(model_name):
     return bool(AutoTokenizer.from_pretrained(model_name).chat_template)
-    
+
 
 def train_classifier(dataset_name, model_name, peft_method, sparsity=None, sft_config_fpath=None, instruct=None):
     """
@@ -78,7 +78,7 @@ def train_classifier(dataset_name, model_name, peft_method, sparsity=None, sft_c
     run_name = f"{dataset_name}_{model_name.split('/')[-1]}_{peft_method}"
     sft_config['output_dir'] = os.path.realpath(os.path.expanduser(f"~/.peft_sparta/{run_name}"))
     sft_config['save_dir']   = os.path.join(sft_config['output_dir'], 'model')
-    
+
     if sft_config_fpath:
         sft_config.update_from_yaml(sft_config_fpath)
         
@@ -196,21 +196,21 @@ if __name__ == "__main__":
         sparsity = None
         idx = 3
 
-    try:
+    if len(sys.argv) > idx + 1:
         sft_config_fpath = sys.argv[idx + 1]
-    except IndexError:
-        sft_config_fpath = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'sft_config.yaml')
-    assert os.path.exists(sft_config_fpath)
+    else:
+        default_fpath = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'sft_config.yaml')
+        sft_config_fpath = default_fpath if os.path.isfile(default_fpath) else None
 
     print(f"{dataset_name = } | {model_name = } | {peft_method = } " + (f"{sparsity}" if sparsity else ""))
 
-    print(f"SFT configuration: '{sft_config_fpath}'")
+    print(f"SFT configuration: {repr(sft_config_fpath) if sft_config_fpath else 'SFT_Config defaults'}")
 
     train_classifier(dataset_name, model_name, peft_method, sparsity, sft_config_fpath)
 
 
 
 # >> conda activate peft
-# >> python -u train_classifier.py <dataset-name> <model-name> <peft-method> [sparsity]
+# >> python -u train_classifier.py <dataset-name> <model-name> <peft-method> [sparsity (only sparse)] [path/to/sft_config.yaml]
 
 
